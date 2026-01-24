@@ -22,4 +22,14 @@ run_stopwatch.bat
 - R: Reset (current tab)
 - L: Lap (Stopwatch tab)
 
+## Examples 
+
+### Stopwatch
+![Stopwatch](examples/StopWatch.png)
+
+### Timer
+![Timer](examples/Timer.png)
+
+### Counter
+![Counter](examples/StepCounter.png)
 
