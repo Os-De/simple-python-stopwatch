@@ -1,6 +1,6 @@
 ﻿# Pulse Stopwatch
 
-A Windows 11-friendly stopwatch suite with three modes:
+A Windows / any OS with python stopwatch suite with three modes:
 - Stopwatch (laps + split times)
 - Timer (countdown + presets)
 - Counter (quick tally with steps)
@@ -21,4 +21,5 @@ run_stopwatch.bat
 - Space: Start/Pause (current tab)
 - R: Reset (current tab)
 - L: Lap (Stopwatch tab)
+
 
