@@ -9,7 +9,7 @@ A small desktop stopwatch suite in one Python file, with no dependencies beyond 
 
 ## Run
 
-Needs Python 3.9+ with Tkinter (included on Windows and macOS; on Debian/Ubuntu: `sudo apt install python3-tk`).
+Needs Python 3.11+ with Tkinter (included on Windows and macOS; on Debian/Ubuntu: `sudo apt install python3-tk`).
 
 ```powershell
 python main.py
