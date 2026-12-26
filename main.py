@@ -1,4 +1,4 @@
-﻿# Stopwatch + Timer + Counter for Windows 11
+# Stopwatch + Timer + Counter (Windows, macOS, Linux)
 # Run with: python main.py
 
 import time
@@ -30,12 +30,10 @@ class App:
         self.root.title("Pulse: Stopwatch + Timer + Counter")
         self.root.geometry("980x640")
         self.root.minsize(880, 560)
-
-        self._running = True
+        self.root.configure(background=BG)
 
         self._init_fonts()
         self._init_style()
-        self._build_background()
         self._build_ui()
         self._bind_keys()
 
@@ -52,6 +50,8 @@ class App:
         self.timer_total = 0.0
         self.timer_end_time = 0.0
         self.timer_remaining = 0.0
+        for var in (self.timer_hours, self.timer_minutes, self.timer_seconds):
+            var.trace_add("write", self._on_timer_dial)
 
         # Counter state
         self.counter_value = 0
@@ -60,10 +60,12 @@ class App:
         self._update_timer_display(0.0)
         self._update_counter_display()
 
-        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
 
-    def _on_close(self):
-        self._running = False
+    def close(self):
+        for after_id in (self.sw_after_id, self.timer_after_id):
+            if after_id:
+                self.root.after_cancel(after_id)
         self.root.destroy()
 
     def _init_fonts(self):
@@ -159,42 +161,6 @@ class App:
         style.configure("TNotebook.Tab", background=BG_ALT, foreground=FG, padding=(16, 8))
         style.map("TNotebook.Tab", background=[("selected", CARD)], foreground=[("selected", FG)])
         style.configure("Horizontal.TProgressbar", background=ACCENT, troughcolor=BG_ALT)
-
-    def _build_background(self):
-        self.canvas = tk.Canvas(self.root, highlightthickness=0)
-        self.canvas.place(relwidth=1, relheight=1)
-        self.root.bind("<Configure>", self._redraw_background)
-
-    def _redraw_background(self, event=None):
-        if not self._running:
-            return
-        self.canvas.delete("all")
-        width = self.root.winfo_width()
-        height = self.root.winfo_height()
-        if width <= 1 or height <= 1:
-            return
-        self._draw_gradient(self.canvas, width, height, BG, BG_ALT)
-        self._draw_glow(self.canvas, width, height)
-
-    def _draw_gradient(self, canvas, width, height, color1, color2):
-        r1, g1, b1 = self._hex_to_rgb(color1)
-        r2, g2, b2 = self._hex_to_rgb(color2)
-        for i in range(height):
-            ratio = i / max(height - 1, 1)
-            r = int(r1 + (r2 - r1) * ratio)
-            g = int(g1 + (g2 - g1) * ratio)
-            b = int(b1 + (b2 - b1) * ratio)
-            color = f"#{r:02x}{g:02x}{b:02x}"
-            canvas.create_line(0, i, width, i, fill=color)
-
-    def _draw_glow(self, canvas, width, height):
-        canvas.create_oval(-120, -80, 380, 420, fill="#142036", outline="")
-        canvas.create_oval(width - 420, height - 360, width + 200, height + 160, fill="#132438", outline="")
-        canvas.create_oval(width - 220, -160, width + 160, 220, fill="#0c2440", outline="")
-
-    def _hex_to_rgb(self, hex_color):
-        hex_color = hex_color.strip("#")
-        return tuple(int(hex_color[i:i + 2], 16) for i in (0, 2, 4))
 
     def _build_ui(self):
         self.main = ttk.Frame(self.root, style="App.TFrame")
@@ -392,11 +358,24 @@ class App:
         spin.pack(pady=4)
 
     def _bind_keys(self):
-        self.root.bind("<space>", self._toggle_active)
-        self.root.bind("r", self._reset_active)
-        self.root.bind("l", self._lap_active)
+        for keys, action in (
+            (("<space>",), self._toggle_active),
+            (("r", "R"), self._reset_active),  # both cases: Caps Lock must not break it
+            (("l", "L"), self._lap_active),
+        ):
+            for key in keys:
+                self.root.bind(key, lambda event, run=action: self._shortcut(event, run))
 
-    def _toggle_active(self, event=None):
+    def _shortcut(self, event, action):
+        """Leave keys alone when the focused widget already uses them."""
+        kind = event.widget.winfo_class() if hasattr(event.widget, "winfo_class") else ""
+        if kind in ("TEntry", "TSpinbox"):
+            return
+        if kind == "TButton" and event.keysym == "space":
+            return  # Tk presses the focused button itself; acting too would undo it
+        action()
+
+    def _toggle_active(self):
         tab = self.notebook.index("current")
         if tab == 0:
             self.toggle_stopwatch()
@@ -405,7 +384,7 @@ class App:
         else:
             self.add_step()
 
-    def _reset_active(self, event=None):
+    def _reset_active(self):
         tab = self.notebook.index("current")
         if tab == 0:
             self.reset_stopwatch()
@@ -414,7 +393,7 @@ class App:
         else:
             self.reset_counter()
 
-    def _lap_active(self, event=None):
+    def _lap_active(self):
         tab = self.notebook.index("current")
         if tab == 0:
             self.record_lap()
@@ -432,7 +411,7 @@ class App:
         return f"{m:02d}:{s:02d}.{ms:03d}"
 
     def _format_timer(self, seconds):
-        seconds = max(0, int(round(seconds)))
+        seconds = max(0, math.ceil(seconds))  # never show 00:00:00 while still running
         s = seconds % 60
         m = (seconds // 60) % 60
         h = seconds // 3600
@@ -481,10 +460,10 @@ class App:
     def record_lap(self):
         if not self.sw_running:
             return
-        elapsed = self.sw_elapsed
-        split = elapsed - (self.sw_laps[-1][1] if self.sw_laps else 0.0)
+        elapsed = time.perf_counter() - self.sw_start_time
+        split = elapsed - (self.sw_laps[-1] if self.sw_laps else 0.0)
         lap_number = len(self.sw_laps) + 1
-        self.sw_laps.append((elapsed, elapsed))
+        self.sw_laps.append(elapsed)
         lap_text = f"Lap {lap_number:02d}  +{self._format_stopwatch(split)}   {self._format_stopwatch(elapsed)}"
         self.lap_list.insert(0, lap_text)
         self.sw_lap_count.config(text=f"Laps: {lap_number}")
@@ -507,15 +486,23 @@ class App:
             return 0
         return max(0, hours * 3600 + minutes * 60 + seconds)
 
+    def _on_timer_dial(self, *_):
+        """Dialling a new duration replaces a loaded preset or a paused countdown."""
+        if self.timer_running:
+            return
+        self.timer_total = self._get_timer_input_seconds()
+        self.timer_remaining = self.timer_total
+        self._update_timer_display(self.timer_remaining)
+        self.timer_status.config(text=f"Set to {self._format_timer(self.timer_total)}")
+
     def set_timer_preset(self, seconds):
+        if self.timer_running:
+            self.timer_status.config(text="Pause or reset before loading a preset.")
+            return
         self.timer_hours.set(str(seconds // 3600))
         self.timer_minutes.set(str((seconds % 3600) // 60))
         self.timer_seconds.set(str(seconds % 60))
         self.timer_status.config(text=f"Preset loaded: {self._format_timer(seconds)}")
-        if not self.timer_running:
-            self.timer_total = seconds
-            self.timer_remaining = seconds
-            self._update_timer_display(seconds)
 
     def toggle_timer(self):
         if not self.timer_running:
